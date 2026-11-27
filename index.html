@@ -155,6 +155,7 @@
       <input id="token-input" type="password" placeholder="Cole seu Bearer Token de acesso" autocomplete="off" />
       <button class="primary" id="btn-set-token">Vincular Token</button>
       <button id="btn-clear">Limpar Tela</button>
+      <button id="btn-marketplace" style="border:1px solid #e60012;color:#ff4d5a;background:#1a090c;font-weight:bold;">Marketplace</button>
       <span id="session-status" class="status-pill">SEM TOKEN</span>
     </div>
   </header>
@@ -385,5 +386,221 @@
     renderBanner();
     cmdInput.focus();
   </script>
+
+<!-- PHT // SKILLS MARKETPLACE MODAL -->
+<style>
+  #pht-mkt-backdrop {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: rgba(3, 5, 9, 0.86); backdrop-filter: blur(4px);
+    align-items: center; justify-content: center; padding: 16px;
+  }
+  #pht-mkt-backdrop.open { display: flex; }
+  #pht-mkt-modal {
+    width: 100%; max-width: 820px; max-height: 86vh; overflow: hidden;
+    background: #0d1117; border: 1px solid #e60012; border-radius: 8px;
+    box-shadow: 0 0 32px rgba(230, 0, 18, 0.25); display: flex; flex-direction: column;
+    font-family: monospace; color: #e6edf3;
+  }
+  .pht-mkt-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; border-bottom: 1px solid #232a36; background: #07090d;
+  }
+  .pht-mkt-head h3 { margin: 0; font-size: 14px; color: #ff4d5a; letter-spacing: 0.6px; }
+  .pht-mkt-tabs {
+    display: flex; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #232a36;
+    background: #0a0d12; flex-wrap: wrap;
+  }
+  .pht-mkt-tab {
+    padding: 5px 10px; font-size: 12px; cursor: pointer; border-radius: 4px;
+    border: 1px solid #2a3342; background: #121822; color: #c9d1d9;
+  }
+  .pht-mkt-tab.active { border-color: #e60012; background: #260a0e; color: #fff; }
+  #pht-mkt-body {
+    padding: 14px 16px; overflow-y: auto; display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px;
+  }
+  .pht-mkt-card {
+    background: #090c11; border: 1px solid #232a36; border-radius: 6px;
+    padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  }
+  .pht-mkt-card.unlocked { border-color: #238636; }
+  .pht-mkt-badge {
+    display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 3px;
+    background: #1b2230; color: #79c0ff; margin-bottom: 6px;
+  }
+  .pht-mkt-badge.folder { background: #26142e; color: #d2a8ff; }
+  .pht-mkt-title { font-size: 13px; font-weight: bold; color: #fff; margin: 0 0 4px 0; }
+  .pht-mkt-path { font-size: 11px; color: #8b949e; word-break: break-all; margin-bottom: 6px; }
+  .pht-mkt-desc { font-size: 12px; color: #c9d1d9; line-height: 1.4; }
+  .pht-mkt-price { font-size: 13px; font-weight: bold; color: #3fb950; margin-top: 6px; }
+  .pht-mkt-btn {
+    width: 100%; padding: 7px 10px; border-radius: 4px; border: 1px solid #e60012;
+    background: #e60012; color: #fff; font-family: monospace; font-size: 12px;
+    font-weight: bold; cursor: pointer;
+  }
+  .pht-mkt-btn:hover { background: #ff1a2c; }
+  .pht-mkt-btn.done { background: #102a16; border-color: #238636; color: #3fb950; cursor: default; }
+  .pht-mkt-btn.pending { background: #2b2108; border-color: #d29922; color: #f2cc60; cursor: default; }
+  #pht-mkt-msg { padding: 8px 16px; font-size: 12px; color: #f2cc60; border-top: 1px solid #232a36; display: none; }
+</style>
+
+<div id="pht-mkt-backdrop">
+  <div id="pht-mkt-modal">
+    <div class="pht-mkt-head">
+      <h3>[ PHT // MARKETPLACE DE SKILLS & PACOTES ]</h3>
+      <div style="display:flex;gap:8px;">
+        <button id="pht-mkt-refresh" class="pht-mkt-tab">Atualizar</button>
+        <button id="pht-mkt-close" class="pht-mkt-tab" style="border-color:#e60012;color:#ff4d5a;">Fechar</button>
+      </div>
+    </div>
+    <div class="pht-mkt-tabs">
+      <button class="pht-mkt-tab active" data-filter="ALL">Todos</button>
+      <button class="pht-mkt-tab" data-filter="FOLDER">Pacotes (Pastas)</button>
+      <button class="pht-mkt-tab" data-filter="FILE">Arquivos Individuais</button>
+    </div>
+    <div id="pht-mkt-body"></div>
+    <div id="pht-mkt-msg"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const btnOpen = document.getElementById("btn-marketplace");
+  const backdrop = document.getElementById("pht-mkt-backdrop");
+  const btnClose = document.getElementById("pht-mkt-close");
+  const btnRefresh = document.getElementById("pht-mkt-refresh");
+  const bodyEl = document.getElementById("pht-mkt-body");
+  const msgEl = document.getElementById("pht-mkt-msg");
+  const tabs = document.querySelectorAll(".pht-mkt-tab[data-filter]");
+  let mktItems = [];
+  let activeFilter = "ALL";
+
+  function getMktBase() {
+    if (typeof isLocalHost !== "undefined" && typeof AEGIS_REMOTE_BASE !== "undefined") {
+      return isLocalHost ? "" : AEGIS_REMOTE_BASE;
+    }
+    return "";
+  }
+
+  function getMktToken() {
+    if (typeof bearerToken !== "undefined" && bearerToken) return bearerToken;
+    if (typeof sessionToken !== "undefined" && sessionToken) return sessionToken;
+    const inp = document.getElementById("token-input");
+    return inp ? inp.value.trim() : "";
+  }
+
+  function showMktMsg(text, isErr) {
+    msgEl.style.display = "block";
+    msgEl.style.color = isErr ? "#ff6b6b" : "#3fb950";
+    msgEl.textContent = text;
+  }
+
+  function esc(s) {
+    const d = document.createElement("div");
+    d.textContent = String(s == null ? "" : s);
+    return d.innerHTML;
+  }
+
+  function renderMkt() {
+    const list = mktItems.filter(it => activeFilter === "ALL" || it.item_type === activeFilter);
+    if (!list.length) {
+      bodyEl.innerHTML = '<div style="grid-column:1/-1;color:#8b949e;padding:18px 0;">Nenhum item disponivel nesta categoria no momento.</div>';
+      return;
+    }
+    bodyEl.innerHTML = list.map(it => {
+      const isFolder = it.item_type === "FOLDER";
+      const badgeTxt = isFolder ? "PACOTE (PASTA)" : "SKILL INDIVIDUAL";
+      const priceTxt = "R$ " + Number(it.price_brl || 0).toFixed(2) + (Number(it.price_usd || 0) > 0 ? " / US$ " + Number(it.price_usd).toFixed(2) : "");
+      let actionBtn = "";
+      if (it.unlocked) {
+        actionBtn = '<button class="pht-mkt-btn done" disabled>[OK] DESBLOQUEADO</button>';
+      } else if (it.pending_order_code) {
+        actionBtn = '<button class="pht-mkt-btn pending" disabled>PENDENTE: ' + esc(it.pending_order_code) + '</button>';
+      } else {
+        actionBtn = '<button class="pht-mkt-btn" data-buy="' + esc(it.item_id) + '">Solicitar Desbloqueio</button>';
+      }
+      return (
+        '<div class="pht-mkt-card ' + (it.unlocked ? 'unlocked' : '') + '">' +
+          '<div>' +
+            '<span class="pht-mkt-badge ' + (isFolder ? 'folder' : '') + '">' + badgeTxt + '</span>' +
+            '<div class="pht-mkt-title">' + esc(it.title) + '</div>' +
+            '<div class="pht-mkt-path">Vault: ' + esc(it.target_path) + '</div>' +
+            '<div class="pht-mkt-desc">' + esc(it.description || "Modulo especializado do Vault Phantom.") + '</div>' +
+            '<div class="pht-mkt-price">' + priceTxt + '</div>' +
+          '</div>' +
+          '<div>' + actionBtn + '</div>' +
+        '</div>'
+      );
+    }).join("");
+
+    bodyEl.querySelectorAll("button[data-buy]").forEach(btn => {
+      btn.addEventListener("click", () => requestSkillOrder(btn.getAttribute("data-buy"), btn));
+    });
+  }
+
+  async function loadMarketplace() {
+    const tok = getMktToken();
+    msgEl.style.display = "none";
+    if (!tok) {
+      bodyEl.innerHTML = '<div style="grid-column:1/-1;color:#ff6b6b;padding:12px 0;">[!] Vincule seu Bearer Token no topo do terminal antes de abrir o Marketplace.</div>';
+      return;
+    }
+    bodyEl.innerHTML = '<div style="grid-column:1/-1;color:#79c0ff;padding:12px 0;">Carregando catalogo de skills...</div>';
+    try {
+      const resp = await fetch(getMktBase() + "/api/v1/skills/marketplace", {
+        method: "GET",
+        headers: { "Authorization": "Bearer " + tok, "ngrok-skip-browser-warning": "true" }
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.detail || ("HTTP " + resp.status));
+      mktItems = data.items || [];
+      renderMkt();
+    } catch (err) {
+      bodyEl.innerHTML = '<div style="grid-column:1/-1;color:#ff6b6b;padding:12px 0;">[!] Erro ao carregar Marketplace: ' + esc(err.message || err) + '</div>';
+    }
+  }
+
+  async function requestSkillOrder(itemId, btnEl) {
+    const tok = getMktToken();
+    if (!tok) return;
+    btnEl.disabled = true;
+    btnEl.textContent = "Gerando pedido...";
+    try {
+      const resp = await fetch(getMktBase() + "/api/v1/skills/order", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + tok,
+          "Content-Type": "application/json",
+          "ngrok-skip-browser-warning": "true"
+        },
+        body: JSON.stringify({ item_id: itemId })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.detail || ("HTTP " + resp.status));
+      showMktMsg("[+] " + data.message, false);
+      if (typeof appendLine === "function") {
+        appendLine('<span class="c-yellow">[MARKETPLACE] ' + esc(data.message) + '</span>');
+      }
+      await loadMarketplace();
+    } catch (err) {
+      showMktMsg("[!] Falha ao gerar pedido: " + (err.message || err), true);
+      btnEl.disabled = false;
+      btnEl.textContent = "Solicitar Desbloqueio";
+    }
+  }
+
+  btnOpen.addEventListener("click", () => { backdrop.classList.add("open"); loadMarketplace(); });
+  btnClose.addEventListener("click", () => backdrop.classList.remove("open"));
+  btnRefresh.addEventListener("click", loadMarketplace);
+  backdrop.addEventListener("click", (e) => { if (e.target === backdrop) backdrop.classList.remove("open"); });
+  tabs.forEach(t => t.addEventListener("click", () => {
+    tabs.forEach(x => x.classList.remove("active"));
+    t.classList.add("active");
+    activeFilter = t.getAttribute("data-filter");
+    renderMkt();
+  }));
+})();
+</script>
+
 </body>
 </html>
