@@ -815,7 +815,6 @@
         <button type="button" class="chip-btn" data-quick="!limpar">!limpar</button>
         <button type="button" class="chip-btn" data-quick="Quais skills estão disponíveis para minha sessão agora?">Listar Skills</button>
         <button type="button" class="chip-btn accent" id="chip-open-mkt">◈ Loja de Skills</button>
-        <button type="button" class="chip-btn" id="chip-open-comm">✈ Comunidade Telegram</button>
       </div>
     </div>
 
@@ -1223,7 +1222,7 @@
       function closeComm() { commBackdrop.classList.remove("open"); }
 
       btnOpenComm.addEventListener("click", openComm);
-      chipOpenComm.addEventListener("click", openComm);
+      if (chipOpenComm) chipOpenComm.addEventListener("click", openComm);
       btnCloseComm.addEventListener("click", closeComm);
       commBackdrop.addEventListener("click", (e) => { if (e.target === commBackdrop) closeComm(); });
     })();
