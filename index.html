@@ -1348,7 +1348,7 @@
       }
 
       function openMkt() { backdrop.classList.add("open"); loadMarketplace(); }
-      btnOpen.addEventListener("click", openMkt);
+      /* btn-marketplace agora abre o modal exclusivo de Frameworks, Defesas & Ferramentas PHT */
       chipOpen.addEventListener("click", openMkt);
       btnClose.addEventListener("click", () => backdrop.classList.remove("open"));
       btnRefresh.addEventListener("click", loadMarketplace);
@@ -1373,5 +1373,173 @@
     autoResizeInput();
     cmdInput.focus();
   </script>
+
+  <!-- PHT // MARKETPLACE DE FRAMEWORKS, DEFESAS & FERRAMENTAS MODAL -->
+  <div id="pht-tools-backdrop" class="pht-backdrop">
+    <div class="pht-modal">
+      <div class="pht-mkt-head">
+        <h3>[ PHT // MARKETPLACE — FRAMEWORKS, DEFESAS & FERRAMENTAS ]</h3>
+        <div style="display:flex;gap:8px;">
+          <button id="pht-tools-refresh" class="pht-mkt-tab">Atualizar</button>
+          <button id="pht-tools-close" class="pht-mkt-tab" style="border-color:#e60012;color:#ff4d5a;">Fechar</button>
+        </div>
+      </div>
+      <div class="pht-mkt-tabs">
+        <button class="pht-mkt-tab active" data-tfilter="ALL">Todos</button>
+        <button class="pht-mkt-tab" data-tfilter="FRAMEWORK">Frameworks</button>
+        <button class="pht-mkt-tab" data-tfilter="DEFENSE">Defesas</button>
+        <button class="pht-mkt-tab" data-tfilter="TOOL">Ferramentas PHT</button>
+      </div>
+      <div id="pht-tools-body" style="padding:14px 16px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px;"></div>
+      <div id="pht-tools-msg" style="padding:9px 16px;font-size:12px;color:#f2cc60;border-top:1px solid #232a36;background:#07090d;display:none;"></div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    const btnOpen = document.getElementById("btn-marketplace");
+    const backdrop = document.getElementById("pht-tools-backdrop");
+    const btnClose = document.getElementById("pht-tools-close");
+    const btnRefresh = document.getElementById("pht-tools-refresh");
+    const bodyEl = document.getElementById("pht-tools-body");
+    const msgEl = document.getElementById("pht-tools-msg");
+    const tabs = document.querySelectorAll(".pht-mkt-tab[data-tfilter]");
+    let toolItems = [];
+    let activeFilter = "ALL";
+
+    const CAT_LABELS = {
+      FRAMEWORK: "FRAMEWORK PHT",
+      DEFENSE: "DEFESA / SHIELD",
+      TOOL: "FERRAMENTA PHT"
+    };
+
+    function getBase() {
+      return isLocalHost ? "" : AEGIS_REMOTE_BASE;
+    }
+
+    function getToken() {
+      if (bearerToken) return bearerToken;
+      return tokenInput ? tokenInput.value.trim() : "";
+    }
+
+    function showMsg(text, isErr) {
+      msgEl.style.display = "block";
+      msgEl.style.color = isErr ? "#ff6b6b" : "#3fb950";
+      msgEl.textContent = text;
+    }
+
+    function esc(s) {
+      const d = document.createElement("div");
+      d.textContent = String(s == null ? "" : s);
+      return d.innerHTML;
+    }
+
+    function renderTools() {
+      const list = toolItems.filter(it => activeFilter === "ALL" || it.category === activeFilter);
+      if (!list.length) {
+        bodyEl.innerHTML = '<div style="grid-column:1/-1;color:#8b949e;padding:18px 0;">Nenhum item cadastrado nesta categoria no momento.</div>';
+        return;
+      }
+      bodyEl.innerHTML = list.map(it => {
+        const badgeTxt = CAT_LABELS[it.category] || it.category;
+        const badgeCls = it.category === "FRAMEWORK" ? "folder" : "";
+        const priceTxt = Number(it.price_brl || 0) <= 0
+          ? "COMUNIDADE / SOB CONSULTA"
+          : ("R$ " + Number(it.price_brl).toFixed(2) + (Number(it.price_usd || 0) > 0 ? " / US$ " + Number(it.price_usd).toFixed(2) : ""));
+        let actionBtn = "";
+        if (it.unlocked) {
+          actionBtn = '<button class="pht-mkt-btn done" disabled>[OK] LIBERADO</button>';
+        } else if (it.pending_order_code) {
+          actionBtn = '<button class="pht-mkt-btn pending" disabled>PENDENTE: ' + esc(it.pending_order_code) + '</button>';
+        } else {
+          actionBtn = '<button class="pht-mkt-btn" data-tbuy="' + esc(it.item_id) + '">Solicitar Acesso</button>';
+        }
+        const deliveryHtml = (it.unlocked && it.delivery_info)
+          ? '<div class="pht-mkt-path" style="color:#00e6ff;margin-top:6px;">Entrega: ' + esc(it.delivery_info) + '</div>'
+          : '';
+        return (
+          '<div class="pht-mkt-card ' + (it.unlocked ? 'unlocked' : '') + '">' +
+            '<div>' +
+              '<span class="pht-mkt-badge ' + badgeCls + '">' + esc(badgeTxt) + '</span>' +
+              '<div class="pht-mkt-title">' + esc(it.title) + ' <span style="color:#7d8590;font-weight:400;font-size:11px;">v' + esc(it.version || "1.0.0") + '</span></div>' +
+              '<div class="pht-mkt-desc">' + esc(it.description || "Modulo oficial do ecossistema PHT Security System.") + '</div>' +
+              deliveryHtml +
+              '<div class="pht-mkt-price">' + priceTxt + '</div>' +
+            '</div>' +
+            '<div>' + actionBtn + '</div>' +
+          '</div>'
+        );
+      }).join("");
+
+      bodyEl.querySelectorAll("button[data-tbuy]").forEach(btn => {
+        btn.addEventListener("click", () => requestToolOrder(btn.getAttribute("data-tbuy"), btn));
+      });
+    }
+
+    async function loadToolsMarketplace() {
+      const tok = getToken();
+      msgEl.style.display = "none";
+      if (!tok) {
+        bodyEl.innerHTML = '<div style="grid-column:1/-1;color:#ff6b6b;padding:12px 0;">[!] Vincule seu Bearer Token no topo do terminal antes de abrir o Marketplace PHT.</div>';
+        return;
+      }
+      bodyEl.innerHTML = '<div style="grid-column:1/-1;color:#79c0ff;padding:12px 0;">Carregando Frameworks, Defesas e Ferramentas PHT...</div>';
+      try {
+        const resp = await fetch(getBase() + "/api/v1/tools/marketplace", {
+          method: "GET",
+          headers: { "Authorization": "Bearer " + tok, "ngrok-skip-browser-warning": "true" }
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.detail || ("HTTP " + resp.status));
+        toolItems = data.items || [];
+        renderTools();
+      } catch (err) {
+        bodyEl.innerHTML = '<div style="grid-column:1/-1;color:#ff6b6b;padding:12px 0;">[!] Erro ao carregar Marketplace PHT: ' + esc(err.message || err) + '</div>';
+      }
+    }
+
+    async function requestToolOrder(itemId, btnEl) {
+      const tok = getToken();
+      if (!tok) return;
+      btnEl.disabled = true;
+      btnEl.textContent = "Gerando pedido...";
+      try {
+        const resp = await fetch(getBase() + "/api/v1/tools/order", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + tok,
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "true"
+          },
+          body: JSON.stringify({ item_id: itemId })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.detail || ("HTTP " + resp.status));
+        showMsg("[+] " + data.message, false);
+        appendLine('<span class="c-yellow">[MARKETPLACE PHT] ' + esc(data.message) + '</span>');
+        await loadToolsMarketplace();
+      } catch (err) {
+        showMsg("[!] Falha ao gerar pedido: " + (err.message || err), true);
+        btnEl.disabled = false;
+        btnEl.textContent = "Solicitar Acesso";
+      }
+    }
+
+    if (btnOpen) btnOpen.addEventListener("click", () => { backdrop.classList.add("open"); loadToolsMarketplace(); });
+    btnClose.addEventListener("click", () => backdrop.classList.remove("open"));
+    btnRefresh.addEventListener("click", loadToolsMarketplace);
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) backdrop.classList.remove("open"); });
+    tabs.forEach(t => t.addEventListener("click", () => {
+      tabs.forEach(x => x.classList.remove("active"));
+      t.classList.add("active");
+      activeFilter = t.getAttribute("data-tfilter");
+      renderTools();
+    }));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") backdrop.classList.remove("open");
+    });
+  })();
+  </script>
+
 </body>
 </html>
